@@ -106,6 +106,7 @@ import { PRESETS, type ProviderPreset } from "./presets";
 import { createPortal } from "react-dom";
 import { managerExtensionPages, managerNavPages, managerPageOverrides, type ManagerExtensionPage, type ManagerNavGroup, type ManagerPageSummary } from "./extension-manager-pages";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { numberInputOnChange, numberInputOnCommit } from "./clamped-number-input";
 
 import { Badge as UiBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -6788,6 +6789,47 @@ function OverviewScreen({
  * 新旧两套共用的本地服务设置：服务状态、请求体上限、请求避震。放在「网关 → 网关设置」，
  * 按网关设置的行样式排版；改的是 settings.json（随主窗口的设置一起自动保存）。
  */
+function ClampedUnitNumberInput({
+  value,
+  min,
+  max,
+  unit,
+  onCommit,
+  step = 1,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  unit: string;
+  onCommit: (next: number) => void;
+  step?: number;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <label className="gw-unit-input">
+      <input
+        max={max}
+        min={min}
+        onBlur={(event) => {
+          const next = numberInputOnCommit(event.currentTarget.value, min, max);
+          setDraft(null);
+          if (next !== value) onCommit(next);
+        }}
+        onChange={(event) => {
+          const raw = event.currentTarget.value;
+          setDraft(raw);
+          const next = numberInputOnChange(raw, min, max);
+          if (next != null && next !== value) onCommit(next);
+        }}
+        step={step}
+        type="number"
+        value={draft ?? String(value)}
+      />
+      <span>{unit}</span>
+    </label>
+  );
+}
+
 function SharedServiceSettings({
   overview,
   form,
@@ -6813,17 +6855,7 @@ function SharedServiceSettings({
   const health = healthItems(overview).filter((item) => item.title === t("协议转换") || item.title === t("调试连接状态"));
   const tone = (item: (typeof health)[number]) => (["running", "connected", "ok"].includes(item.status) ? "ok" : item.ok ? undefined : "warning");
   const number = (value: number, min: number, max: number, unit: string, apply: (next: number) => void, step = 1) => (
-    <label className="gw-unit-input">
-      <input
-        max={max}
-        min={min}
-        onChange={(event) => apply(clampNumber(Number(event.currentTarget.value), min, max))}
-        step={step}
-        type="number"
-        value={value}
-      />
-      <span>{unit}</span>
-    </label>
+    <ClampedUnitNumberInput max={max} min={min} onCommit={apply} step={step} unit={unit} value={value} />
   );
   const retry = form.protocolProxyAutoRetry;
   const retryModeLabel = form.protocolProxyAutoRetryMode === "buffered" ? t("整段缓冲") : form.protocolProxyAutoRetryMode === "streaming-legacy" ? t("流式（旧行为）") : t("流式（推荐）");
